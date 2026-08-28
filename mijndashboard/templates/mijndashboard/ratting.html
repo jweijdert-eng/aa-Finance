@@ -59,62 +59,88 @@
             <h2 class="fin-kop">{% translate "Per dag" %}
                 <span>— {% translate "beste dag" %} {{ beste_dag_fmt }} ISK</span></h2>
 
-            <div class="fin-grafiek-blok">
-                <div class="fin-grafiek-rij">
-                    <div class="fin-as">
-                        {% for s in schaal %}
-                            <span class="fin-as-punt" style="bottom: {{ s.pct }}%;">{{ s.label }}</span>
-                        {% endfor %}
-                        <span class="fin-as-punt" style="bottom: 0;">0</span>
+            {% comment %}
+                Horizontale balk per dag, nieuwste bovenaan: bounty (groen) +
+                ESS (goud) naast elkaar in hetzelfde spoor.
+            {% endcomment %}
+            <div class="fin-dagbalken">
+                {% for d in grafiek reversed %}
+                    <div class="fin-dagbalk-rij">
+                        <span class="fin-dagbalk-dag">{{ d.dag_kort }}</span>
+                        <span class="fin-dagbalk-spoor"
+                              title="{{ d.dag }} — {% translate 'bounty' %} {{ d.bounty_fmt }} / {% translate 'ESS' %} {{ d.ess_fmt }} / {% translate 'totaal' %} {{ d.totaal_fmt }}">
+                            {% if d.pct_bounty %}<i class="is-bounty" style="width: {{ d.pct_bounty }}%;"></i>{% endif %}
+                            {% if d.pct_ess %}<i class="is-ess" style="width: {{ d.pct_ess }}%;"></i>{% endif %}
+                        </span>
+                        <span class="fin-dagbalk-waarde">{{ d.totaal_fmt }}</span>
                     </div>
-
-                    <div class="fin-plot">
-                        {% for s in schaal %}
-                            <div class="fin-lijn" style="bottom: {{ s.pct }}%;"></div>
-                        {% endfor %}
-                        <div class="fin-balken">
-                            {% for d in grafiek %}
-                                <div class="fin-kolom {% if d.leeg %}is-leeg{% endif %}">
-                                    {% if not d.leeg %}
-                                        <div class="fin-tip">
-                                            <div class="fin-tip-dag">{{ d.dag }}</div>
-                                            <div class="fin-tip-regel">
-                                                <span><i class="fin-tip-punt" style="background: var(--fin-bounty);"></i>{% translate "Bounty" %}</span>
-                                                <b>{{ d.bounty_fmt }}</b>
-                                            </div>
-                                            <div class="fin-tip-regel">
-                                                <span><i class="fin-tip-punt" style="background: var(--fin-ess);"></i>{% translate "ESS" %}</span>
-                                                <b>{{ d.ess_fmt }}</b>
-                                            </div>
-                                            <div class="fin-tip-regel">
-                                                <span>{% translate "Totaal" %}</span><b>{{ d.totaal_fmt }}</b>
-                                            </div>
-                                        </div>
-                                        {% if d.is_hoogste %}<span class="fin-piek">{{ d.totaal_fmt }}</span>{% endif %}
-                                        {% if d.pct_ess %}<div class="fin-seg-ess" style="height: {{ d.pct_ess }}%;"></div>{% endif %}
-                                        {% if d.pct_bounty %}<div class="fin-seg-bounty" style="height: {{ d.pct_bounty }}%;"></div>{% endif %}
-                                    {% endif %}
-                                </div>
-                            {% endfor %}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="fin-grafiek-rij">
-                    <div class="fin-as-leeg"></div>
-                    <div class="fin-dagen">
-                        {% for d in grafiek %}
-                            <span class="fin-dag-label">{% if d.toon_label %}{{ d.dag_kort }}{% endif %}</span>
-                        {% endfor %}
-                    </div>
-                </div>
-
-                <div class="fin-legenda">
-                    <span><i class="fin-legenda-punt" style="background: var(--fin-bounty);"></i>{% translate "Bounty" %}</span>
-                    <span><i class="fin-legenda-punt" style="background: var(--fin-ess);"></i>{% translate "ESS" %}</span>
-                    <span style="margin-left:auto;">{% blocktranslate %}{{ actieve_dagen }} dagen gerat in de laatste 30{% endblocktranslate %}</span>
-                </div>
+                {% endfor %}
             </div>
+            <div class="fin-legenda">
+                <span><i class="fin-legenda-punt" style="background: var(--fin-bounty);"></i>{% translate "Bounty" %}</span>
+                <span><i class="fin-legenda-punt" style="background: var(--fin-ess);"></i>{% translate "ESS" %}</span>
+                <span style="margin-left:auto;">{% blocktranslate %}{{ actieve_dagen }} dagen gerat in de laatste 30{% endblocktranslate %}</span>
+            </div>
+        {% endif %}
+
+        {% comment %}
+            De grafiek zegt hoe groot een dag was, niet waar hij uit bestond.
+            Dit blok zegt dat wel — per dag bounty/ESS, wie er ratte, waar, en
+            welke rats er die dag omgelegd zijn. Zelfde opzet als bij Mining.
+        {% endcomment %}
+        {% if dagen_detail %}
+            <h2 class="fin-kop">{% translate "Per dag: wat je gerat hebt" %}
+                <span>— {% translate "alle characters bij elkaar, nieuwste eerst" %}</span></h2>
+            <div class="fin-tablewrap">
+                <table class="fin-table">
+                    <thead>
+                        <tr>
+                            <th>{% translate "Dag" %}</th>
+                            <th>{% translate "Rats" %}</th>
+                            <th class="fin-getal">{% translate "Uitbetalingen" %}</th>
+                            <th class="fin-getal">{% translate "Bounty" %}</th>
+                            <th class="fin-getal">{% translate "ESS" %}</th>
+                            <th class="fin-getal">{% translate "Belasting" %}</th>
+                            <th class="fin-getal">{% translate "Totaal" %}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for d in dagen_detail %}
+                            <tr>
+                                <td class="fin-nowrap" style="width: 1%;">
+                                    <span class="fin-min-dag">{{ d.weekdag }} {{ d.dag_fmt }}</span>
+                                    {% if d.beste %}
+                                        <span class="fin-badge fin-badge-klaar">{% translate "beste dag" %}</span>
+                                    {% endif %}
+                                    <div class="fin-min-dagwie">
+                                        {% for c in d.characters %}
+                                            <span class="fin-stip" style="background: {{ c.kleur }};"></span>{{ c.naam }}{% if not forloop.last %} · {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                    <div class="fin-min-dagwaar">{{ d.systemen|join:" · " }}</div>
+                                </td>
+                                <td>
+                                    <div class="fin-rat-lijst">
+                                        {% for r in d.rats %}{% if not forloop.first %} · {% endif %}{{ r.naam }} <b>{{ r.aantal_fmt }}</b>{% empty %}<span class="fin-dim">{% translate "geen rats geregistreerd" %}</span>{% endfor %}{% if d.rats_meer %} <span class="fin-dim">+{{ d.rats_meer }} {% translate "meer" %}</span>{% endif %}
+                                    </div>
+                                    {# Balklengte = het dagtotaal; de invulling = het aandeel bounty. #}
+                                    <div class="fin-bron-balk fin-split" style="width: {{ d.pct }}%;">
+                                        <i style="width: {{ d.pct_bounty }}%;"></i>
+                                    </div>
+                                </td>
+                                <td class="fin-getal" style="width: 1%;">{{ d.aantal }}</td>
+                                <td class="fin-getal fin-dim" style="width: 1%;">{{ d.bounty_fmt }}</td>
+                                <td class="fin-getal fin-dim" style="width: 1%;">{{ d.ess_fmt }}</td>
+                                <td class="fin-getal fin-neg fin-nowrap" style="width: 1%;">{% if d.belasting_fmt %}−{{ d.belasting_fmt }}{% endif %}</td>
+                                <td class="fin-getal fin-pos" style="width: 1%;">{{ d.totaal_fmt }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="fin-onderschrift">
+                {% translate "De chips zijn de rats van die dag met hun aantal; houd de muis erop voor de naam. De balk laat de verhouding bounty (ingevuld) tegenover ESS zien." %}
+            </p>
         {% endif %}
 
         {% if systemen %}

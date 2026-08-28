@@ -97,6 +97,18 @@
                         </div>
                     </div>
 
+                    <div class="fin-veld">
+                        <span>{% translate "Verdelen" %}</span>
+                        <div class="fin-fleet-kandidaat">
+                            <input type="checkbox" class="fin-fleet-vink" id="fin-verdelen"
+                                   name="verdelen" value="1" checked>
+                            <label class="fin-fleet-wie" for="fin-verdelen">
+                                <span>{% translate "Opbrengst gelijk verdelen" %}</span>
+                                <i>{% translate "uit: ieder houdt wat hij zelf ophaalde" %}</i>
+                            </label>
+                        </div>
+                    </div>
+
                     <button type="submit" class="fin-knop">{% translate "Sessie starten" %}</button>
                 </form>
             {% endif %}

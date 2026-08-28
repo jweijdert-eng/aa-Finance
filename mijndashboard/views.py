@@ -287,7 +287,9 @@ def _fleet_post(request):
 
     if actie == "sessie_uit_fleet":
         sessie, melding = data.fleet_sessie_uit_fleet(
-            request.user, request.POST.get("naam", ""), request.POST.get("soort", ""))
+            request.user, request.POST.get("naam", ""), request.POST.get("soort", ""),
+            # Geen formulier stuurt dit (nog); zonder veld blijft verdelen aan.
+            bool(request.POST.get("verdelen", "1")))
         if not sessie:
             messages.error(request, melding)
             return redirect("mijndashboard:fleet")
@@ -301,6 +303,7 @@ def _fleet_post(request):
         request.POST.get("naam", ""),
         request.POST.get("soort", ""),
         request.POST.getlist("deelnemers"),
+        bool(request.POST.get("verdelen")),
     )
     if fout:
         messages.error(request, fout)
@@ -393,6 +396,23 @@ def fleet_sessie(request: WSGIRequest, sessie_id: int) -> HttpResponse:
     if request.method == "POST":
         if sessie.door_id != request.user.id:
             messages.error(request, _("Alleen wie de sessie startte kan hem beheren."))
+        elif request.POST.get("actie") == "verdelen":
+            sessie.verdelen = not sessie.verdelen
+            sessie.save(update_fields=["verdelen"])
+            messages.success(request, _("Opbrengst gelijk verdelen staat nu aan.")
+                             if sessie.verdelen else
+                             _("Verdelen staat uit — ieder houdt z'n eigen opbrengst."))
+        elif request.POST.get("actie") == "sync":
+            erbij, melding = data.fleet_sync(request.user, sessie)
+            if erbij:
+                messages.success(request, ngettext(
+                    "%(n)d deelnemer uit de fleet toegevoegd.",
+                    "%(n)d deelnemers uit de fleet toegevoegd.",
+                    erbij) % {"n": erbij})
+                if melding:
+                    messages.warning(request, melding)
+            else:
+                messages.info(request, melding)
         elif request.POST.get("actie") == "stop":
             data.fleet_stop(sessie)
             messages.success(request, _("Sessie gestopt — de eindstand staat vast."))

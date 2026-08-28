@@ -159,15 +159,15 @@
             verborgen en het omschakelen gebeurt in CSS — geen JavaScript, en
             geen tweede paginaverzoek: beide tabellen staan er al.
         {% endcomment %}
-        <div class="fin-subtabs">
+        <div class="fin-txtabs">
             <input type="radio" name="fin-tx" id="fin-tx-journaal" checked>
             <input type="radio" name="fin-tx" id="fin-tx-markt">
-            <div class="fin-subtab-balk">
-                <label for="fin-tx-journaal" class="fin-subtab">
+            <div class="fin-txtab-balk">
+                <label for="fin-tx-journaal" class="fin-txtab">
                     {% translate "Transactions" %}
                     <span class="fin-subtab-aantal">{{ regels|length }}</span>
                 </label>
-                <label for="fin-tx-markt" class="fin-subtab">
+                <label for="fin-tx-markt" class="fin-txtab">
                     {% translate "Market Transactions" %}
                     <span class="fin-subtab-aantal">{{ tx_aantal }}</span>
                 </label>

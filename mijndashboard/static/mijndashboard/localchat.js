@@ -19,6 +19,8 @@
   var MAX_BERICHTEN = 1000;
   var IDB_NAAM = 'mijndashboard', IDB_STORE = 'fs-handles', IDB_SLEUTEL = 'chatlogs-dir';
   var OVERRIDE_SLEUTEL = 'mijndashboard-standings';
+  var VERTAAL_SLEUTEL = 'mijndashboard-localchat-vertaal';
+  var VERTAAL_PER_RONDE = 12;   // niet 200 verzoeken tegelijk afvuren
 
   /* ── IndexedDB: de mapverwijzing bewaren ──────────────────────────────── */
   function idb() {
@@ -118,6 +120,78 @@
     return vriendelijk(s) ? '▲' : '';
   }
 
+  /* ── Vertalen ─────────────────────────────────────────────────────────
+     Local staat vol Russisch en Chinees. De vertaling loopt via hetzelfde
+     (onofficiële) gtx-endpoint als op dutchlegionsdashboard.eu: geen sleutel
+     nodig, en de tekst gaat rechtstreeks van de browser naar Google — niet
+     langs onze server. Elk bericht wordt één keer vertaald en onthouden, want
+     de lijst wordt elke poll opnieuw getekend. */
+  var vertaald = Object.create(null);        // bericht → Engelse tekst
+  var vertaalBezig = Object.create(null);
+  var vertaalStuk = false;                   // Google weigerde; dat mag je zien
+
+  function vertaalAan() {
+    try { return localStorage.getItem(VERTAAL_SLEUTEL) === '1'; } catch (e) { return false; }
+  }
+  function zetVertaalAan(aan) {
+    try { localStorage.setItem(VERTAAL_SLEUTEL, aan ? '1' : '0'); } catch (e) {}
+  }
+
+  /* De vertaling als die er al is, anders null — en dan wordt 'ie opgehaald.
+     Mislukt dat, dan onthouden we het origineel: niet blijven proberen. */
+  function vertaling(tekst, klaar) {
+    if (vertaald[tekst] !== undefined) return vertaald[tekst];
+    if (!vertaalBezig[tekst]) {
+      vertaalBezig[tekst] = true;
+      fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=en&dt=t&q='
+            + encodeURIComponent(tekst))
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (d) {
+          var uit = d ? (d[0] || []).map(function (seg) { return seg[0]; }).join('') : '';
+          if (!d) vertaalStuk = true;
+          vertaald[tekst] = uit || tekst;
+        })
+        .catch(function () { vertaalStuk = true; vertaald[tekst] = tekst; })
+        .then(function () { delete vertaalBezig[tekst]; klaar(); });
+    }
+    return null;
+  }
+
+  /* ── Links in een bericht ─────────────────────────────────
+     Twee soorten. Geplakte URL's (meestal zKillboard) worden gewoon klikbaar.
+     En een in-game kill report komt in de log aan als platte tekst:
+     "Kill: <slachtoffer> (<schip>)". EVE laat het kill-id en de hash weg —
+     nagemeten op de eigen Chatlogs — dus naar die killmail zelf kunnen we niet
+     linken. Wel naar het slachtoffer op zKillboard: een kill van zojuist staat
+     daar bovenaan. */
+  var LINK_RE = /(https?:\/\/[^\s]+)|(Kill:\s*([^()\n]{1,60}?)\s*\(([^()\n]{1,40})\))/g;
+
+  function vulTekst(el, tekst) {
+    LINK_RE.lastIndex = 0;
+    var pos = 0, m;
+    while ((m = LINK_RE.exec(tekst)) !== null) {
+      if (m.index > pos) el.appendChild(document.createTextNode(tekst.slice(pos, m.index)));
+      var a = document.createElement('a');
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      if (m[1]) {
+        a.className = 'lc-link';
+        a.href = m[1];                       // de regex laat alleen http(s) door
+        a.textContent = m[1];
+      } else {
+        a.className = 'lc-link lc-kill';
+        a.href = 'https://zkillboard.com/search/' + encodeURIComponent(m[3]) + '/';
+        a.textContent = m[2];
+        a.title = m[3] + ' op zKillboard — EVE zet het kill-id niet in de chatlog, '
+                + 'dus dit is de pagina van het slachtoffer; de verse kill staat bovenaan.';
+      }
+      el.appendChild(a);
+      pos = m.index + m[0].length;
+    }
+    if (pos === 0) { el.textContent = tekst; return; }
+    if (pos < tekst.length) el.appendChild(document.createTextNode(tekst.slice(pos)));
+  }
+
   /* ── Eén paneel ───────────────────────────────────────────────────────── */
   function start(paneel) {
     var url = paneel.dataset.standingsUrl;
@@ -129,9 +203,11 @@
     var knop = paneel.querySelector('[data-rol="kies"]');
     var bestandKnop = paneel.querySelector('[data-rol="kies-bestand"]');
     var naamEl = paneel.querySelector('[data-rol="bestand"]');
+    var vertaalKnop = paneel.querySelector('[data-rol="vertaal"]');
 
     var berichten = [], status = 'idle', bestandsnaam = null;
     var dirHandle = null, fileHandle = null, teller = 0, bekend = {}, bezig = false;
+    var vertalen = vertaalAan(), hertekenTimer = null;
 
     var kanMap = typeof window.showDirectoryPicker === 'function';
     var kanBestand = typeof window.showOpenFilePicker === 'function';
@@ -155,6 +231,24 @@
       if (naamEl) naamEl.textContent = bestandsnaam || '';
       if (knop && status !== 'needs-permission') knop.textContent = dirHandle ? 'Andere map' : 'Kies Chatlogs-map';
     }
+    function tekenVertaalKnop() {
+      if (!vertaalKnop) return;
+      vertaalKnop.classList.toggle('is-aan', vertalen);
+      vertaalKnop.setAttribute('aria-pressed', vertalen ? 'true' : 'false');
+      // Google weigert soms (te veel verkeer vanaf één adres). Dan zie je het
+      // origineel; zonder dit teken lijkt het alsof er niets te vertalen viel.
+      vertaalKnop.textContent = '🌐 Vertaal (EN)' + (vertalen && vertaalStuk ? ' ⚠' : '');
+      if (vertalen && vertaalStuk) vertaalKnop.title = 'Google weigerde de vertaling — je ziet de originele tekst.';
+    }
+    /* Eén hertekening voor een hele reeks binnengekomen vertalingen. */
+    function hertekenStraks() {
+      if (hertekenTimer) return;
+      hertekenTimer = setTimeout(function () {
+        hertekenTimer = null;
+        tekenVertaalKnop();
+        tekenLijst();
+      }, 200);
+    }
 
     /* Namen die we nog niet kennen in één keer aan de server vragen. */
     function haalStandings(namen) {
@@ -177,6 +271,7 @@
     function tekenLijst() {
       var recent = berichten.slice(-maxRijen).slice().reverse();
       var hand = overrides();
+      var nieuweVertalingen = 0;
       lijst.innerHTML = '';
 
       if (status !== 'watching') {
@@ -235,7 +330,24 @@
         var tekst = document.createElement('span');
         tekst.className = 'lc-tekst';
         if (genoemd) tekst.style.color = 'var(--dl-gold)';
-        tekst.textContent = m.bericht;
+        var toon = m.bericht;
+        // Vertalen gaat per hertekening met mondjesmaat: bij het aanzetten
+        // staan er zo 200 regels klaar en die wil Google niet in één keer.
+        if (vertalen && m.bericht.trim()) {
+          var vert = null;
+          if (vertaald[m.bericht] !== undefined) {
+            vert = vertaald[m.bericht];
+          } else if (nieuweVertalingen < VERTAAL_PER_RONDE) {
+            nieuweVertalingen++;
+            vert = vertaling(m.bericht, hertekenStraks);
+          }
+          if (vert !== null && vert !== m.bericht) {
+            toon = vert;
+            tekst.classList.add('is-vertaald');
+            tekst.title = m.bericht;              // het origineel onder de muis
+          }
+        }
+        vulTekst(tekst, toon);
 
         rij.appendChild(tijd);
         rij.appendChild(naam);
@@ -357,6 +469,15 @@
       });
     }
 
+    if (vertaalKnop) {
+      vertaalKnop.addEventListener('click', function () {
+        vertalen = !vertalen;
+        zetVertaalAan(vertalen);
+        tekenVertaalKnop();
+        tekenLijst();
+      });
+    }
+
     idbGet().then(function (handle) {
       if (!handle) { tekenStatus(); tekenLijst(); return; }
       handle.queryPermission({ mode: 'read' }).then(function (p) {
@@ -373,6 +494,7 @@
     });
 
     setInterval(lees, POLL_MS);
+    tekenVertaalKnop();
     tekenStatus();
     tekenLijst();
   }

@@ -7,7 +7,7 @@
          src="https://images.evetech.net/types/1230/icon?size=64">
 {% endblock %}
 
-{% block fin_title %}{% translate "Mining" %}{% endblock %}
+{% block fin_title %}{% translate "Mining Ledger" %}{% endblock %}
 {% block fin_sub %}{% if heeft_mining and totaal %}{{ totaal_fmt }} {% translate "eenheden" %} · {{ totaal_m3_fmt }} m³{% if heeft_prijzen %} · ~{{ totaal_isk_fmt }} ISK{% endif %}{% endif %}{% endblock %}
 
 {% block details %}
@@ -22,33 +22,28 @@
         </div>
     {% else %}
 
+        {# ── Samenvatting ─────────────────────────────────────────────── #}
         <div class="fin-stats">
             <div class="fin-stat fin-stat-totaal">
                 <span class="l">{% translate "Gemijnd" %}</span>
                 <span class="v">{{ totaal_fmt }}</span>
-                <span class="s">{% translate "eenheden erts" %} · {{ soorten }} {% translate "soorten" %}</span>
+                <span class="s">{% translate "eenheden" %} · {{ soorten }} {% translate "soorten" %}</span>
             </div>
             <div class="fin-stat">
                 <span class="l">{% translate "Volume" %}</span>
-                <span class="v">{{ totaal_m3_fmt }}</span>
-                <span class="s">
-                    m³{% if heeft_prijzen %} · {% translate "na refinen" %}
-                        {{ mineraal_m3_fmt }} m³ ({{ krimp_pct }}% {% translate "minder" %}){% endif %}
-                </span>
+                <span class="v">{{ totaal_m3_fmt }} <small>m³</small></span>
+                <span class="s">{% if heeft_prijzen %}{{ ruw_per_m3_fmt }} ISK/m³{% else %}{% translate "totaal" %}{% endif %}</span>
             </div>
             {% if heeft_prijzen %}
                 <div class="fin-stat fin-stat-ruw">
                     <span class="l">{% translate "Waarde als erts" %}</span>
                     <span class="v">{{ totaal_isk_fmt }}</span>
-                    <span class="s">{% translate "Jita buy" %} · {{ ruw_per_m3_fmt }} ISK/m³</span>
+                    <span class="s">{% translate "Jita buy" %}</span>
                 </div>
                 <div class="fin-stat fin-stat-refine">
-                    <span class="l">{% translate "Na refinen" %}</span>
+                    <span class="l">⚒ {% translate "Na refinen" %}</span>
                     <span class="v {% if refine_loont %}fin-pos{% endif %}">{{ totaal_ref_fmt }}</span>
-                    <span class="s">
-                        {% if refine_loont %}+{{ refine_pct }}%{% else %}{{ refine_pct }}%{% endif %}
-                        {% translate "t.o.v. ruw" %} · {{ ref_per_m3_fmt }} ISK/m³
-                    </span>
+                    <span class="s">{% if refine_loont %}+{{ refine_pct }}%{% else %}{{ refine_pct }}%{% endif %} {% translate "t.o.v. ruw" %}</span>
                 </div>
             {% endif %}
             <div class="fin-stat">
@@ -59,293 +54,126 @@
             <div class="fin-stat">
                 <span class="l">{% translate "Systemen" %}</span>
                 <span class="v">{{ systemen|length }}</span>
-                <span class="s">{% translate "beste dag" %} {{ beste_dag_fmt }}</span>
+                <span class="s">{{ aantal_characters }} {% translate "piloten" %}</span>
             </div>
         </div>
 
-        {% if grafiek %}
-            <h2 class="fin-kop">{% translate "Per dag" %}
-                <span>— {% blocktranslate count n=actieve_dagen %}één dag gemijnd{% plural %}{{ n }} dagen gemijnd, alleen die dagen staan er{% endblocktranslate %}</span></h2>
-            <div class="fin-grafiek-blok">
-                <div class="fin-grafiek-rij">
-                    <div class="fin-as">
-                        {% for s in schaal %}
-                            <span class="fin-as-punt" style="bottom: {{ s.pct }}%;">{{ s.label }}</span>
-                        {% endfor %}
-                        <span class="fin-as-punt" style="bottom: 0;">0</span>
-                    </div>
-                    <div class="fin-plot">
-                        {% for s in schaal %}
-                            <div class="fin-lijn" style="bottom: {{ s.pct }}%;"></div>
-                        {% endfor %}
-                        {# Bij een handvol dagen worden de balken anders blokken van honderden pixels. #}
-                        <div class="fin-balken {% if grafiek_smal %}is-smal{% endif %}">
-                            {% for d in grafiek %}
-                                <div class="fin-kolom">
-                                    <div class="fin-tip">
-                                        <div class="fin-tip-dag">{{ d.dag }}</div>
-                                        <div class="fin-tip-regel">
-                                            <span>{% translate "Gemijnd" %}</span><b>{{ d.aantal_fmt }}</b>
-                                        </div>
-                                    </div>
-                                    {% if d.is_hoogste %}<span class="fin-piek">{{ d.aantal_fmt }}</span>{% endif %}
-                                    <div class="fin-seg-bounty" style="height: {{ d.pct }}%;"></div>
-                                </div>
-                            {% endfor %}
+        {# ── Piloten / accounts ───────────────────────────────────────── #}
+        {% if verdeling %}
+            <h2 class="fin-kop">{% translate "Piloten" %}
+                <span>— {% translate "wie wat bijdroeg" %}</span></h2>
+            <div class="mine-piloten">
+                {% for v in verdeling %}
+                    <div class="mine-piloot" style="--kleur: {{ v.kleur }};">
+                        <img class="mine-piloot-portret" loading="lazy" alt=""
+                             src="https://images.evetech.net/characters/{{ v.character_id }}/portrait?size=64">
+                        <div class="mine-piloot-body">
+                            <div class="mine-piloot-naam" title="{{ v.naam }}">{{ v.naam }}</div>
+                            <div class="mine-piloot-cijfers">
+                                {{ v.aantal_fmt }} · {{ v.m3_fmt }} m³ · {{ v.dagen }} {% translate "dagen" %}
+                            </div>
+                            <div class="mine-piloot-bar"><i style="width: {{ v.pct }}%;"></i></div>
                         </div>
+                        <div class="mine-piloot-deel">{{ v.deel }}%</div>
                     </div>
-                </div>
-                <div class="fin-grafiek-rij">
-                    <div class="fin-as-leeg"></div>
-                    <div class="fin-dagen {% if grafiek_smal %}is-smal{% endif %}">
-                        {% for d in grafiek %}
-                            <span class="fin-dag-label">{% if d.toon_label %}{{ d.dag_kort }}{% endif %}</span>
-                        {% endfor %}
-                    </div>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {# ── Totaal per erts (staven met icoon) ───────────────────────── #}
+        {% if erts_staven %}
+            <h2 class="fin-kop">{% translate "Totaal per erts" %}
+                <span>— {% translate "aantal per soort" %}</span></h2>
+            <div class="fin-graf-kaart mine-staafkaart">
+                <div class="fin-graf-staven">
+                    {% for s in erts_staven %}
+                        <div class="fin-graf-staaf" title="{{ s.naam }} — {{ s.aantal_fmt }} ({{ s.m3_fmt }} m³)">
+                            <div class="fin-graf-staaf-balk">
+                                <i style="height: {{ s.pct }}%; background: {{ s.kleur }};"></i>
+                            </div>
+                            <img class="fin-graf-staaf-icoon" loading="lazy" alt=""
+                                 src="https://images.evetech.net/types/{{ s.type_id }}/icon?size=32">
+                        </div>
+                    {% endfor %}
                 </div>
             </div>
         {% endif %}
 
-        {% comment %}
-            De grafiek hierboven zegt hoe groot een dag was, niet waar hij uit
-            bestond. Dit blok zegt dat wel — per dag de ertsen bij elkaar
-            opgeteld over al je characters en systemen, nieuwste bovenaan, zodat
-            je niet de hele ledger hoeft door te lopen voor "wat deed ik gisteren".
-        {% endcomment %}
-        {% if dagen_detail %}
-            <h2 class="fin-kop">{% translate "Per dag: wat je gemijnd hebt" %}
-                <span>— {% translate "alle characters bij elkaar, nieuwste eerst" %}</span></h2>
-            <div class="fin-tablewrap">
-                <table class="fin-table">
-                    <thead>
-                        <tr>
-                            <th>{% translate "Dag" %}</th>
-                            <th>{% translate "Wat" %}</th>
-                            <th class="fin-getal">{% translate "Eenheden" %}</th>
-                            <th class="fin-getal">{% translate "Volume" %}</th>
-                            {% if heeft_prijzen %}
-                                <th class="fin-getal">{% translate "Ruw" %}</th>
-                                <th class="fin-getal">⚒ {% translate "Gerefined" %}</th>
-                            {% endif %}
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for d in dagen_detail %}
-                            <tr>
-                                <td class="fin-nowrap" style="width: 1%;">
-                                    <span class="fin-min-dag">{{ d.weekdag }} {{ d.dag_fmt }}</span>
-                                    {% if d.beste %}
-                                        <span class="fin-badge fin-badge-klaar">{% translate "beste dag" %}</span>
-                                    {% endif %}
-                                    <div class="fin-min-dagwie">
-                                        {% for c in d.characters %}
-                                            <span class="fin-stip" style="background: {{ c.kleur }};"></span>{{ c.naam }}{% if not forloop.last %} · {% endif %}
-                                        {% endfor %}
-                                    </div>
-                                    <div class="fin-min-dagwaar">{{ d.systemen|join:" · " }}</div>
-                                </td>
-                                <td>
-                                    <div class="fin-pi-voorraad">
-                                        {% for e in d.ertsen %}
-                                            <span class="fin-pi-chip"
-                                                  title="{{ e.naam }} — {{ e.aantal_fmt }} eenheden, {{ e.isk_fmt }} ISK ruw">
-                                                <img loading="lazy" alt=""
-                                                     src="https://images.evetech.net/types/{{ e.type_id }}/icon?size=32">
-                                                {{ e.aantal_fmt }}
-                                            </span>
-                                        {% endfor %}
-                                    </div>
-                                    <div class="fin-bron-balk" style="width: {{ d.pct }}%;"></div>
-                                </td>
-                                <td class="fin-getal" style="width: 1%;">{{ d.aantal_fmt }}</td>
-                                <td class="fin-getal fin-dim fin-nowrap" style="width: 1%;">{{ d.m3_fmt }} m³</td>
-                                {% if heeft_prijzen %}
-                                    <td class="fin-getal fin-dim" style="width: 1%;">{{ d.isk_fmt }}</td>
-                                    <td class="fin-getal" style="width: 1%;">{{ d.ref_isk_fmt }}</td>
-                                {% endif %}
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <p class="fin-onderschrift">
-                {% blocktranslate with r=rendement %}De chips zijn de ertsen van die dag met hun aantal; houd de muis erop voor naam en waarde. Gerefined rekent met {{ r }}% rendement.{% endblocktranslate %}
-            </p>
-        {% endif %}
-
+        {# ── Per erts (tabel met icoon) ───────────────────────────────── #}
         <h2 class="fin-kop">{% translate "Per erts" %}
             <span>— {% translate "varianten van hetzelfde erts staan bij elkaar" %}</span></h2>
-        <div class="fin-kaarten">
-            {% for g in ertsgroepen %}
-                <article class="fin-kaart">
-                    <header class="fin-kaart-kop">
-                        <img class="fin-kaart-icoon" loading="lazy" alt=""
-                             src="https://images.evetech.net/types/{{ g.type_id }}/icon?size=64">
-                        <div class="fin-kaart-titel">
-                            <div class="fin-kaart-naam">{{ g.naam }}</div>
-                            <div class="fin-kaart-sub">
-                                {{ g.aantal_fmt }} {% translate "eenheden" %} · {{ g.m3_fmt }} m³
-                                {% if heeft_prijzen %}
-                                    · <span class="fin-min-perm3"
-                                            title="{% translate 'Beste opbrengst per kubieke meter erts' %}">{{ g.per_m3_fmt }} ISK/m³</span>
-                                {% endif %}
-                            </div>
-                        </div>
-                        <div class="fin-kaart-deel">{{ g.deel }}%</div>
-                    </header>
-                    <div class="fin-pi-bar"><i style="width: {{ g.pct }}%;"></i></div>
-
-                    {% if heeft_prijzen %}
-                        <div class="fin-min-waarden">
-                            <div class="fin-min-waarde {% if not g.ref_loont %}is-beste{% endif %}">
-                                <span class="l">{% translate "Ruw" %}</span>
-                                <span class="v">{{ g.isk_fmt }}</span>
-                            </div>
-                            <div class="fin-min-waarde {% if g.ref_loont %}is-beste{% endif %}">
-                                <span class="l">⚒ {% translate "Gerefined" %}</span>
-                                <span class="v">{{ g.ref_isk_fmt }}</span>
-                            </div>
-                        </div>
-                    {% endif %}
-
-                    {% if g.opbrengst %}
-                        <div class="fin-pi-blok">
-                            <div class="fin-pi-bloklabel">{% translate "Levert na refinen" %}</div>
-                            <div class="fin-pi-voorraad">
-                                {% for m in g.opbrengst %}
-                                    <span class="fin-pi-chip" title="{{ m.naam }}">
-                                        <img loading="lazy" alt=""
-                                             src="https://images.evetech.net/types/{{ m.type_id }}/icon?size=32">
-                                        {{ m.aantal_fmt }}
-                                    </span>
-                                {% endfor %}
-                            </div>
-                        </div>
-                    {% endif %}
-
-                    {% if g.varianten|length > 1 %}
-                        <div class="fin-pi-blok">
-                            <div class="fin-pi-bloklabel">
-                                {% translate "Varianten" %}
-                                <span class="fin-pi-bloknoot">{{ g.varianten|length }}</span>
-                            </div>
-                            {% for v in g.varianten %}
-                                <div class="fin-min-variant">
-                                    <img class="fin-min-variant-icoon" loading="lazy" alt=""
-                                         src="https://images.evetech.net/types/{{ v.type_id }}/icon?size=32">
-                                    <span class="fin-min-variant-naam">{{ v.naam }}</span>
-                                    <span class="fin-min-variant-aantal">{{ v.aantal_fmt }}</span>
-                                    <span class="fin-min-variant-deel">{{ v.deel }}%</span>
-                                </div>
-                            {% endfor %}
-                        </div>
-                    {% endif %}
-                </article>
-            {% endfor %}
-        </div>
-
-        {% if mineralen %}
-            <h2 class="fin-kop">{% translate "Als je alles refinet" %}
-                <span>— {% blocktranslate with r=rendement %}opbrengst bij {{ r }}% rendement, tegen Jita buy{% endblocktranslate %}</span></h2>
-            <div class="fin-tablewrap">
-                <table class="fin-table fin-table-pi">
-                    <thead>
+        <div class="fin-tablewrap">
+            <table class="fin-table">
+                <thead>
+                    <tr>
+                        <th>{% translate "Erts" %}</th>
+                        <th></th>
+                        <th class="fin-getal">{% translate "Aantal" %}</th>
+                        <th class="fin-getal">{% translate "Volume" %}</th>
+                        {% if heeft_prijzen %}
+                            <th class="fin-getal">{% translate "Ruw" %}</th>
+                            <th class="fin-getal">⚒ {% translate "Gerefined" %}</th>
+                            <th class="fin-getal">ISK/m³</th>
+                        {% endif %}
+                        <th class="fin-getal">{% translate "Aandeel" %}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for g in ertsgroepen %}
                         <tr>
-                            <th>{% translate "Materiaal" %}</th>
-                            <th class="fin-getal">{% translate "Aantal" %}</th>
-                            <th class="fin-getal">{% translate "Waarde" %}</th>
+                            <td class="fin-nowrap">
+                                <span class="fin-erts">
+                                    <img loading="lazy" alt=""
+                                         src="https://images.evetech.net/types/{{ g.type_id }}/icon?size=32">
+                                    {{ g.naam }}
+                                    {% if g.varianten|length > 1 %}<span class="mine-varnoot">{{ g.varianten|length }}×</span>{% endif %}
+                                </span>
+                            </td>
+                            <td style="min-width: 90px;">
+                                <div class="fin-bron-balk" style="width: {{ g.pct }}%;"></div>
+                            </td>
+                            <td class="fin-getal">{{ g.aantal_fmt }}</td>
+                            <td class="fin-getal fin-dim fin-nowrap">{{ g.m3_fmt }} m³</td>
+                            {% if heeft_prijzen %}
+                                <td class="fin-getal fin-dim">{{ g.isk_fmt }}</td>
+                                <td class="fin-getal {% if g.ref_loont %}fin-pos{% endif %}">{{ g.ref_isk_fmt }}</td>
+                                <td class="fin-getal fin-dim">{{ g.per_m3_fmt }}</td>
+                            {% endif %}
+                            <td class="fin-getal">{{ g.deel }}%</td>
                         </tr>
-                    </thead>
-                    <tbody>
-                        {% for m in mineralen %}
-                            <tr>
-                                <td>
-                                    <span class="fin-erts">
-                                        <img loading="lazy" alt=""
-                                             src="https://images.evetech.net/types/{{ m.type_id }}/icon?size=32">
-                                        {{ m.naam }}
-                                    </span>
-                                    {# Balk op waarde, niet op aantal: 2 miljoen Pyerite is minder waard dan 10.000 Technetium. #}
-                                    <div class="fin-bron-balk fin-balk-waarde" style="width: {{ m.pct }}%;"></div>
-                                </td>
-                                <td class="fin-getal fin-dim">{{ m.aantal_fmt }}</td>
-                                <td class="fin-getal">{{ m.isk_fmt }}</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        {% endif %}
-
-        <div class="fin-pi-onder">
-            {% if verdeling %}
-                <div>
-                    <h2 class="fin-kop">{% translate "Per character" %}</h2>
-                    <div class="fin-tablewrap">
-                        <table class="fin-table fin-table-pi">
-                            <thead>
-                                <tr>
-                                    <th>{% translate "Character" %}</th>
-                                    <th class="fin-getal">{% translate "Aantal" %}</th>
-                                    <th class="fin-getal">m³</th>
-                                    <th class="fin-getal">{% translate "Dagen" %}</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for v in verdeling %}
-                                    <tr>
-                                        <td>
-                                            <span class="fin-erts">
-                                                <img class="fin-min-portret" loading="lazy" alt=""
-                                                     style="--kleur: {{ v.kleur }};"
-                                                     src="https://images.evetech.net/characters/{{ v.character_id }}/portrait?size=32">
-                                                {{ v.naam }}
-                                            </span>
-                                            <div class="fin-bron-balk" style="width: {{ v.pct }}%; background: {{ v.kleur }};"></div>
-                                        </td>
-                                        <td class="fin-getal">{{ v.aantal_fmt }}</td>
-                                        <td class="fin-getal fin-dim">{{ v.m3_fmt }}</td>
-                                        <td class="fin-getal fin-dim">{{ v.dagen }}</td>
-                                    </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            {% endif %}
-            <div>
-                <h2 class="fin-kop">{% translate "Per systeem" %}</h2>
-                <div class="fin-tablewrap">
-                    <table class="fin-table fin-table-pi">
-                        <thead>
-                            <tr>
-                                <th>{% translate "Systeem" %}</th>
-                                <th class="fin-getal">{% translate "Aantal" %}</th>
-                                <th class="fin-getal">m³</th>
-                                {% if heeft_prijzen %}<th class="fin-getal">⚒ {% translate "Waarde" %}</th>{% endif %}
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for s in systemen %}
-                                <tr>
-                                    <td>
-                                        {{ s.naam }}
-                                        <div class="fin-bron-balk" style="width: {{ s.pct }}%;"></div>
-                                    </td>
-                                    <td class="fin-getal">{{ s.aantal_fmt }}</td>
-                                    <td class="fin-getal fin-dim">{{ s.m3_fmt }}</td>
-                                    {% if heeft_prijzen %}
-                                        <td class="fin-getal"
-                                            title="{% translate 'Waarde na refinen' %}">{{ s.ref_isk_fmt }}</td>
-                                    {% endif %}
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
 
+        {# ── Per systeem ──────────────────────────────────────────────── #}
+        <h2 class="fin-kop">{% translate "Per systeem" %}</h2>
+        <div class="fin-tablewrap">
+            <table class="fin-table">
+                <thead>
+                    <tr>
+                        <th>{% translate "Systeem" %}</th>
+                        <th></th>
+                        <th class="fin-getal">{% translate "Aantal" %}</th>
+                        <th class="fin-getal">{% translate "Volume" %}</th>
+                        {% if heeft_prijzen %}<th class="fin-getal">⚒ {% translate "Waarde" %}</th>{% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in systemen %}
+                        <tr>
+                            <td class="fin-nowrap">{{ s.naam }}</td>
+                            <td style="min-width: 90px;"><div class="fin-bron-balk" style="width: {{ s.pct }}%;"></div></td>
+                            <td class="fin-getal">{{ s.aantal_fmt }}</td>
+                            <td class="fin-getal fin-dim fin-nowrap">{{ s.m3_fmt }} m³</td>
+                            {% if heeft_prijzen %}<td class="fin-getal">{{ s.ref_isk_fmt }}</td>{% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {# ── De ledger zelf ───────────────────────────────────────────── #}
         <h2 class="fin-kop">{% translate "Ledger" %}
             <span>— {% translate "zoals ESI 'm per dag en per erts samenvat" %}</span></h2>
         <div class="fin-tablewrap">
@@ -353,7 +181,7 @@
                 <thead>
                     <tr>
                         <th>{% translate "Datum" %}</th>
-                        <th>{% translate "Character" %}</th>
+                        <th>{% translate "Piloot" %}</th>
                         <th>{% translate "Erts" %}</th>
                         <th>{% translate "Systeem" %}</th>
                         <th class="fin-getal">{% translate "Aantal" %}</th>
@@ -366,7 +194,12 @@
                         <tr>
                             <td class="fin-nowrap fin-dim">{{ r.dag }}</td>
                             <td class="fin-nowrap">
-                                <span class="fin-stip" style="background: {{ r.kleur }};"></span>{{ r.character }}
+                                <span class="fin-erts">
+                                    <img class="mine-mini-portret" loading="lazy" alt=""
+                                         style="--kleur: {{ r.kleur }};"
+                                         src="https://images.evetech.net/characters/{{ r.character_id }}/portrait?size=32">
+                                    {{ r.character }}
+                                </span>
                             </td>
                             <td class="fin-nowrap">
                                 <span class="fin-erts">

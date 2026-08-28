@@ -588,6 +588,65 @@ def ratting(user, dagen=30):
         d = datetime.fromisoformat(v["dag"]).date()
         v["dag_kort"] = f"{d.day}/{d.month}"
 
+    # ── Per dag: wát je gerat hebt, niet alleen hoeveel ───────────────────
+    # De grafiek hierboven geeft één balk per dag; die zegt hoe groot een dag
+    # was maar niet waaruit hij bestond. Dit blok vult dat aan, net als bij
+    # Mining: per dag de bounty/ESS, wie er ratte, in welke systemen en welke
+    # rats erbij zijn omgelegd — nieuwste bovenaan.
+    dagvakken = {}
+    for e in regels:
+        d = _parse(e.get("date"))
+        if not d:
+            continue
+        sleutel = d.date().isoformat()
+        vak = dagvakken.setdefault(sleutel, {
+            "dag": sleutel, "bounty": 0.0, "ess": 0.0, "belasting": 0.0,
+            "aantal": 0, "characters": {}, "systemen": set(), "rats": Counter()})
+        bedrag = float(e["amount"])
+        vak["aantal"] += 1
+        vak["characters"].setdefault(e["_char"], e["_kleur"])
+        if e.get("context_id_type") == "system_id" and e.get("context_id"):
+            vak["systemen"].add(sys_namen.get(e["context_id"]) or f"#{e['context_id']}")
+        if e["ref_type"] == REF_BOUNTY:
+            vak["bounty"] += bedrag
+            vak["belasting"] += float(e.get("tax") or 0)
+            for stuk in (e.get("reason") or "").split(","):
+                if ":" not in stuk:
+                    continue
+                tid, n = stuk.split(":", 1)
+                try:
+                    vak["rats"][int(tid.strip())] += int(n.strip())
+                except ValueError:
+                    continue
+        else:
+            vak["ess"] += bedrag
+
+    dagen_detail = sorted(dagvakken.values(), key=lambda d: d["dag"], reverse=True)
+    hoogste_dag = max((v["bounty"] + v["ess"] for v in dagen_detail), default=0) or 1
+    for v in dagen_detail:
+        datum = datetime.fromisoformat(v["dag"]).date()
+        v["totaal"] = v["bounty"] + v["ess"]
+        v["dag_fmt"] = f"{datum.day}-{datum.month}-{datum.year}"
+        v["weekdag"] = WEEKDAG_KORT[datum.weekday()]
+        v["totaal_fmt"] = fmt_isk(v["totaal"])
+        v["bounty_fmt"] = fmt_isk(v["bounty"])
+        v["ess_fmt"] = fmt_isk(v["ess"])
+        v["belasting_fmt"] = fmt_isk(v["belasting"]) if v["belasting"] else ""
+        v["pct"] = round(v["totaal"] / hoogste_dag * 100)
+        v["pct_bounty"] = round(v["bounty"] / v["totaal"] * 100) if v["totaal"] else 0
+        v["beste"] = v["totaal"] >= hoogste_dag
+        v["characters"] = [{"naam": naam, "kleur": kleur}
+                           for naam, kleur in sorted(v["characters"].items())]
+        v["systemen"] = sorted(v["systemen"])
+        # Grootste eerst: de rat die de dag bepaalde staat vooraan. Tekst-chips
+        # (geen plaatjes: NPC-renders worden modderig op chip-formaat), daarom
+        # een korte top en de rest als "+N meer".
+        gesorteerd = v["rats"].most_common()
+        v["rats_meer"] = max(0, len(gesorteerd) - 6)
+        v["rats"] = [{"type_id": tid, "naam": npc.get(tid, (f"#{tid}", ""))[0],
+                      "aantal": n, "aantal_fmt": _getal(n)}
+                     for tid, n in gesorteerd[:6]]
+
     actieve_dagen = len(per_dag)
     totaal = bounty + ess
     getoond = reeks[-dagen:]
@@ -617,6 +676,7 @@ def ratting(user, dagen=30):
         "gem_per_dag_fmt": fmt_isk(totaal / actieve_dagen) if actieve_dagen else "—",
         "gem_per_betaling_fmt": fmt_isk(bounty / sessies) if sessies else "—",
         "grafiek": getoond,
+        "dagen_detail": dagen_detail,
         "verdeling": verdeling if len(verdeling) > 1 else [],
         "aantal_characters": len(chars),
         "regels": [{
@@ -1139,6 +1199,65 @@ def mining(user, dagen=30, rendement=REFINE_STANDAARD):
         d = datetime.fromisoformat(v["dag"]).date()
         v["dag_kort"] = f"{d.day}/{d.month}"
 
+    # ── Grafieken in de stijl van de in-game mining ledger ────────────────
+    # Links "Totaal erts (aantal)": een staaf per ertssoort, aflopend, met het
+    # erts-icoon eronder. Rechts "Erts per dag (volume)": een lijn per ertssoort
+    # over de dagen. De lijnen rekenen we hier uit als SVG-punten (viewBox
+    # 0 0 100 100) zodat de template alleen hoeft te tekenen.
+    GRAF_KLEUREN = ["#00b4d8", "#f0c040", "#3ecf6e", "#f97316", "#e05555",
+                    "#a78bfa", "#2dd4bf", "#f472b6", "#eab308", "#38bdf8",
+                    "#fb7185", "#4ade80"]
+    erts_staven = []
+    top_staven = ertsen[:12]
+    hoogste_staaf = top_staven[0]["aantal"] if top_staven else 1
+    for i, e in enumerate(top_staven):
+        erts_staven.append({
+            "type_id": e["id"], "naam": e["naam"],
+            "aantal_fmt": e["aantal_fmt"], "m3_fmt": e["m3_fmt"],
+            "kleur": GRAF_KLEUREN[i % len(GRAF_KLEUREN)],
+            "pct": round(e["aantal"] / hoogste_staaf * 100) if hoogste_staaf else 0,
+        })
+
+    # Erts-mix voor de hero-balk: één gestapelde balk over de ertsgroepen, top 8
+    # + "Overig". Aandeel naar eenheden, kleuren uit hetzelfde palet.
+    erts_mix = []
+    mix_top = ertsgroepen[:8]
+    for i, g in enumerate(mix_top):
+        erts_mix.append({"naam": g["naam"], "kleur": GRAF_KLEUREN[i % len(GRAF_KLEUREN)],
+                         "deel": g["deel"], "aantal_fmt": g["aantal_fmt"]})
+    rest_deel = 100 - sum(g["deel"] for g in mix_top)
+    if len(ertsgroepen) > 8 and rest_deel > 0:
+        erts_mix.append({"naam": "Overig", "kleur": "#6b7280", "deel": rest_deel,
+                         "aantal_fmt": "%d soorten" % (len(ertsgroepen) - 8)})
+
+    # Lijngrafiek: de vijf ertssoorten met het meeste volume, per dag.
+    dag_lijst = [r["dag"] for r in reeks]
+    dagset = set(dag_lijst)
+    top_lijn = sorted(ertsen, key=lambda x: -x["m3"])[:5]
+    vol_per = {}
+    for e in regels:
+        if e["date"] not in dagset:
+            continue
+        sleutel = (e["type_id"], e["date"])
+        vol_per[sleutel] = vol_per.get(sleutel, 0.0) + int(e["quantity"]) * volumes.get(e["type_id"], 0.0)
+    hoogste_vol = max((vol_per.get((t["id"], d), 0.0)
+                       for t in top_lijn for d in dag_lijst), default=0.0) or 1.0
+    n = len(dag_lijst)
+    erts_lijnen = []
+    for i, t in enumerate(top_lijn):
+        punten = []
+        for j, dag in enumerate(dag_lijst):
+            x = (j / (n - 1) * 100) if n > 1 else 50
+            y = 100 - vol_per.get((t["id"], dag), 0.0) / hoogste_vol * 100
+            punten.append(f"{x:.2f},{y:.2f}")
+        erts_lijnen.append({
+            "type_id": t["id"], "naam": t["naam"],
+            "kleur": GRAF_KLEUREN[i % len(GRAF_KLEUREN)],
+            "punten": " ".join(punten),
+        })
+    lijn_dagen = [datetime.fromisoformat(dag_lijst[0]).strftime("%d-%m") if dag_lijst else "",
+                  datetime.fromisoformat(dag_lijst[-1]).strftime("%d-%m") if dag_lijst else ""]
+
     # ── Per dag: wát je gemijnd hebt, niet alleen hoeveel ─────────────────
     # De grafiek hierboven geeft één balk per dag; die zegt hoe groot een dag
     # was maar niet waar hij uit bestond. Dit blok vult dat aan zonder dat je de
@@ -1242,6 +1361,10 @@ def mining(user, dagen=30, rendement=REFINE_STANDAARD):
         "mineralen": mineralen_lijst,
         "systemen": systemen[:10],
         "grafiek": reeks,
+        "erts_staven": erts_staven,
+        "erts_lijnen": erts_lijnen,
+        "erts_mix": erts_mix,
+        "lijn_dagen": lijn_dagen,
         "dagen_detail": dagen_detail,
         "schaal": schaal,
         # Bij een handvol actieve dagen rekt elke balk uit tot een blok van
@@ -3431,9 +3554,8 @@ def industrie_jobs(user):
         })
 
     # Wat nu speelt eerst: klaar om op te halen, dan lopend, dan de rest.
-    volgorde = {True: 0, False: 1}
-    rijen.sort(key=lambda r: (volgorde[not r["klaar"]], volgorde[not r["loopt"]],
-                              r["eind"] or nu), reverse=False)
+    rijen.sort(key=lambda r: (0 if r["klaar"] else 1, 0 if r["loopt"] else 1,
+                              r["eind"] or nu))
     lopend = [r for r in rijen if r["loopt"]]
     return {
         "sub": "jobs",
@@ -4060,7 +4182,7 @@ def fleet_kandidaten():
             .filter(character_id__in=met_token).order_by("character_name")]
 
 
-def fleet_start(user, naam, soort, deelnemers):
+def fleet_start(user, naam, soort, deelnemers, verdelen=True):
     """Een sessie beginnen en meteen de beginstand vastleggen."""
     from .models import Fleetsessie
 
@@ -4080,7 +4202,7 @@ def fleet_start(user, naam, soort, deelnemers):
 
     sessie = Fleetsessie.objects.create(
         naam=naam.strip()[:100], soort=soort, door=user,
-        deelnemers=deelnemers, begin=begin,
+        deelnemers=deelnemers, begin=begin, verdelen=bool(verdelen),
     )
     return sessie, ""
 
@@ -4159,9 +4281,12 @@ def fleet_detail(user, sessie):
                     key=lambda x: x["naam"])[:8],
             })
     else:
+        # Wie later met Sync bijkwam telt vanaf zijn eigen instapmoment; wat hij
+        # daarvoor ergens anders verdiende hoort niet in deze pot.
+        vanaf = {cid: _sessie_vanaf(sessie, cid) for cid in ids}
         with ThreadPoolExecutor(max_workers=6) as pool:
             uitslagen = list(pool.map(
-                lambda cid: _ratting_in_venster(cid, sessie.gestart, sessie.gestopt), ids))
+                lambda cid: _ratting_in_venster(cid, vanaf[cid], sessie.gestopt), ids))
         for cid, (bounty, ess) in zip(ids, uitslagen):
             isk = bounty + ess
             pot += isk
@@ -4173,7 +4298,9 @@ def fleet_detail(user, sessie):
             })
 
     # ── Verdelen ──────────────────────────────────────────────────────────
-    # De pot gaat gelijk over alle deelnemers.
+    # De pot gaat gelijk over alle deelnemers. Staat verdelen uit, dan rekenen
+    # we het nog steeds uit — omzetten kan met één klik — maar toont de pagina
+    # alleen wat ieder inbracht.
     per_hoofd = pot / len(rijen) if rijen else 0.0
     for r in rijen:
         r["krijgt"] = per_hoofd
@@ -4194,6 +4321,7 @@ def fleet_detail(user, sessie):
         "per_hoofd_fmt": fmt_isk(per_hoofd),
         "duur_fmt": _duur((tot - sessie.gestart).total_seconds()),
         "loopt": sessie.loopt,
+        "verdelen": sessie.verdelen,
         "mag_beheren": sessie.door_id == user.id,
     }
 
@@ -4328,7 +4456,7 @@ def fleet_uitnodigen(user, character_ids):
     return gelukt, fouten
 
 
-def fleet_sessie_uit_fleet(user, naam, soort):
+def fleet_sessie_uit_fleet(user, naam, soort, verdelen=True):
     """Start een sessie met iedereen die nú in de fleet zit.
 
     Alleen mensen die in de Auth gekoppeld zijn: van een vreemde kunnen we de
@@ -4353,13 +4481,79 @@ def fleet_sessie_uit_fleet(user, naam, soort):
         return None, ("Niemand in deze fleet is gekoppeld in de Auth, dus er valt "
                       "niets uit te rekenen.")
 
-    sessie, fout = fleet_start(user, naam, soort, deelnemers)
+    sessie, fout = fleet_start(user, naam, soort, deelnemers, verdelen)
     if fout:
         return None, fout
     return sessie, ("" if len(deelnemers) == len(in_fleet) else
                     f"{len(in_fleet) - len(deelnemers)} van de {len(in_fleet)} "
                     "mensen in de fleet zijn niet gekoppeld in de Auth en doen "
                     "niet mee in de verdeling.")
+
+
+def _sessie_vanaf(sessie, character_id):
+    """Vanaf wanneer een deelnemer meetelt: zijn instapmoment, anders de start.
+
+    Wie later met Sync is bijgekomen heeft een tijdstempel in `begin` staan; bij
+    mining staat daar de ledgerstand, en die heeft geen 'vanaf'.
+    """
+    vak = (sessie.begin or {}).get(str(character_id))
+    stempel = _parse(vak.get("vanaf")) if isinstance(vak, dict) else None
+    return max(stempel, sessie.gestart) if stempel else sessie.gestart
+
+
+def fleet_sync(user, sessie):
+    """Iedereen die nu in de fleet zit maar nog niet meedoet alsnog toevoegen.
+
+    Een fleet groeit terwijl je bezig bent. Zonder dit moest je de sessie
+    stoppen en opnieuw beginnen, en dan ben je de eerste opbrengst kwijt.
+
+    Twee keuzes die erin zitten:
+
+    * **Wie de fleet intussen verliet blijft staan.** Die heeft wel degelijk
+      gemijnd of geratzt in deze sessie, dus die hoort in de verdeling.
+    * **Een late deelnemer begint bij nul op zijn instapmoment**, niet bij de
+      start van de sessie. Bij mining leggen we zijn ledgerstand van nu vast,
+      bij ratting het tijdstip; anders zou wat hij daarvoor elders verdiende in
+      de pot vallen.
+    """
+    from .models import Fleetsessie
+
+    if sessie.gestopt:
+        return 0, "Deze sessie is al gestopt."
+
+    gevonden = fc_character(user)
+    if not gevonden:
+        return 0, "Er is geen character van jou gekoppeld als FC."
+    char, token = gevonden
+
+    fleet = esi.huidige_fleet(char.character_id, token)
+    if not fleet:
+        return 0, (f"{char.character_name} zit niet in een fleet, "
+                   "dus er valt niets te synchroniseren.")
+
+    in_fleet = {int(m.get("character_id") or 0)
+                for m in esi.fleet_leden(fleet["fleet_id"], token)}
+    bekend = {k["character_id"] for k in fleet_kandidaten()}
+    huidig = {int(i) for i in sessie.deelnemers}
+    nieuw = sorted((in_fleet & bekend) - huidig)
+    ongekoppeld = len(in_fleet - bekend)
+
+    staart = (f" {ongekoppeld} van de {len(in_fleet)} in de fleet zijn niet "
+              "gekoppeld in de Auth en kunnen niet meedoen." if ongekoppeld else "")
+    if not nieuw:
+        return 0, "Iedereen in de fleet doet al mee." + staart
+
+    begin = dict(sessie.begin or {})
+    if sessie.soort == Fleetsessie.MINING:
+        begin.update(_standen(nieuw))
+    else:
+        nu = datetime.now(timezone.utc).isoformat()
+        for cid in nieuw:
+            begin[str(cid)] = {"vanaf": nu}
+    sessie.begin = begin
+    sessie.deelnemers = sorted(huidig | set(nieuw))[:100]
+    sessie.save(update_fields=["deelnemers", "begin"])
+    return len(nieuw), staart.strip()
 
 
 # --------------------------------------------------------------------------

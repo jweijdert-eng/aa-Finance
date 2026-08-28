@@ -79,11 +79,60 @@ Negen tabbladen:
 
 ## Installeren
 
+### Kale installatie (bare metal)
+
 ```
 pip install git+https://github.com/jweijdert-eng/aa-CharacterInfo.git
 ```
 
 Voeg `mijndashboard` toe aan `INSTALLED_APPS`, draai `migrate` en `collectstatic`, en herstart web + worker.
+
+### Docker
+
+Zelfde plugin, andere plek om hem te installeren: in een gedockerde Auth gaat pip in het **image**, niet in
+de draaiende container — installeer je hem met `docker compose exec`, dan is hij na de eerste herstart weg.
+
+1. Zet de plugin in `conf/requirements.txt` van je `allianceauth-docker`-map:
+
+   ```
+   https://github.com/jweijdert-eng/aa-CharacterInfo/archive/refs/heads/main.tar.gz
+   ```
+
+   **Niet** `git+https://...`: het officiële AA-image heeft geen `git` aan boord, waardoor die vorm bij het
+   bouwen afbreekt. Een tag of commit werkt ook: `.../archive/refs/tags/v3.19.0.tar.gz`.
+
+2. Laat `docker-compose.yml` het eigen image bouwen — in `x-allianceauth-base` staat het build-blok
+   standaard uitgecommentarieerd:
+
+   ```yaml
+   x-allianceauth-base: &allianceauth-base
+     image: allianceauth-custom:latest
+     build:
+       context: .
+       dockerfile: custom.dockerfile
+       args:
+         AA_DOCKER_TAG: ${AA_DOCKER_TAG?err}
+   ```
+
+3. Voeg `'mijndashboard'` toe aan `INSTALLED_APPS` in `conf/local.py` (dat bestand wordt als volume
+   ingehangen, dus daarvoor hoef je niet te bouwen).
+
+4. Bouwen en starten, daarna migreren en de static files verzamelen:
+
+   ```bash
+   docker compose build
+   docker compose up -d
+   docker compose exec allianceauth_gunicorn python manage.py migrate
+   docker compose exec allianceauth_gunicorn python manage.py collectstatic --noinput
+   ```
+
+Bijwerken naar een nieuwere versie: Docker cachet de laag met de tarball, dus dezelfde branch levert
+zonder meer hetzelfde bestand op. Bouw met `docker compose build --no-cache`, of wijs een versie-tag aan.
+Vergeet daarna `collectstatic` niet — de plugin hangt een versienummer aan de static-URL's, dus na een bump
+serveert de container anders het oude CSS/JS.
+
+De static files staan in het gedeelde volume `static-volume`; `collectstatic` draaien in één container is
+genoeg, nginx leest hetzelfde volume.
 
 ## Menu
 

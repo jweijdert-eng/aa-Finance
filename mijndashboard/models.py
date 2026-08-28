@@ -52,6 +52,11 @@ class Fleetsessie(models.Model):
                                   verbose_name=_("Deelnemers"),
                                   help_text=_("character-ids van iedereen die meedoet"))
 
+    # Verdelen is een keuze, geen wet: soms mijnt iedereen gewoon voor zichzelf
+    # en hoeft er niets verrekend te worden. Staat dit uit, dan laat de sessie
+    # alleen zien wie wat inbracht en verdwijnen "Krijgt" en "Verrekenen".
+    verdelen = models.BooleanField(default=True, verbose_name=_("Opbrengst verdelen"))
+
     # {character_id: {sleutel: aantal}} bij de start en bij het eind.
     begin = models.JSONField(default=dict, blank=True, verbose_name=_("Beginstand"))
     eind = models.JSONField(default=dict, blank=True, verbose_name=_("Eindstand"))

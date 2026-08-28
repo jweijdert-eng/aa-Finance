@@ -22,7 +22,11 @@
                 <b class="fin-pos">{{ pot_fmt }}</b>
             </div>
             <div class="fin-projectkop-sub">
-                {% blocktranslate %}Gelijk verdeeld: ieder krijgt {{ per_hoofd_fmt }}{% endblocktranslate %}
+                {% if verdelen %}
+                    {% blocktranslate %}Gelijk verdeeld: ieder krijgt {{ per_hoofd_fmt }}{% endblocktranslate %}
+                {% else %}
+                    {% translate "Niet verdeeld — ieder houdt wat hij zelf ophaalde" %}
+                {% endif %}
             </div>
         </div>
         <div class="fin-projectkop-rechts">
@@ -30,6 +34,14 @@
                 <form method="post" class="fin-fleet-acties">
                     {% csrf_token %}
                     {% if loopt %}
+                        {% comment %}
+                            Sync haalt wie er intussen bij kwam alsnog binnen. Wie
+                            de fleet verliet blijft staan: die heeft meegedaan.
+                        {% endcomment %}
+                        <button type="submit" name="actie" value="sync"
+                                class="fin-knop fin-knop-klein"
+                                title="{% translate 'Iedereen die nu in de fleet zit maar nog niet meedoet toevoegen. Een late deelnemer begint bij nul op dit moment.' %}">
+                            🔄 {% translate "Sync met fleet" %}</button>
                         <button type="submit" name="actie" value="stop" class="fin-knop">
                             {% translate "Sessie stoppen" %}</button>
                     {% else %}
@@ -38,6 +50,15 @@
                                 onclick="return confirm('{% translate "Deze sessie verwijderen?" %}')">
                             {% translate "Verwijderen" %}</button>
                     {% endif %}
+                    {% comment %}
+                        Verdelen is een keuze over de weergave, niet over de meting:
+                        de verdeling wordt altijd uitgerekend, dus omzetten kan ook
+                        nog nadat de sessie gestopt is.
+                    {% endcomment %}
+                    <button type="submit" name="actie" value="verdelen"
+                            class="fin-knop fin-knop-klein"
+                            title="{% translate 'Wisselt tussen gelijk verdelen en ieder houdt zijn eigen opbrengst.' %}">
+                        {% if verdelen %}{% translate "Niet verdelen" %}{% else %}⚖ {% translate "Wel verdelen" %}{% endif %}</button>
                 </form>
             {% endif %}
             <a class="fin-knop fin-knop-klein" href="{% url 'mijndashboard:fleet' %}">
@@ -74,8 +95,10 @@
                         <th class="fin-getal">{% translate "ESS" %}</th>
                     {% endif %}
                     <th class="fin-getal">{% translate "Ingebracht" %}</th>
-                    <th class="fin-getal">{% translate "Krijgt" %}</th>
-                    <th class="fin-getal">{% translate "Verrekenen" %}</th>
+                    {% if verdelen %}
+                        <th class="fin-getal">{% translate "Krijgt" %}</th>
+                        <th class="fin-getal">{% translate "Verrekenen" %}</th>
+                    {% endif %}
                 </tr>
             </thead>
             <tbody>
@@ -114,21 +137,23 @@
                             {{ r.isk_fmt }}
                             {% if heeft_pot %}<span class="fin-fleet-aandeel">{{ r.aandeel }}%</span>{% endif %}
                         </td>
-                        <td class="fin-getal">{{ r.krijgt_fmt }}</td>
-                        {% comment %}
-                            De laatste kolom is waar het om draait: niet wat iemand
-                            verdiende, maar wat er nog van A naar B moet. Groen is
-                            "krijgt nog", rood is "moet nog overmaken".
-                        {% endcomment %}
-                        <td class="fin-getal">
-                            {% if not heeft_pot %}
-                                <span class="fin-dim">—</span>
-                            {% elif r.ontvangt %}
-                                <span class="fin-pos">+{{ r.verschil_fmt }}</span>
-                            {% else %}
-                                <span class="fin-neg">−{{ r.verschil_fmt }}</span>
-                            {% endif %}
-                        </td>
+                        {% if verdelen %}
+                            <td class="fin-getal">{{ r.krijgt_fmt }}</td>
+                            {% comment %}
+                                De laatste kolom is waar het om draait: niet wat iemand
+                                verdiende, maar wat er nog van A naar B moet. Groen is
+                                "krijgt nog", rood is "moet nog overmaken".
+                            {% endcomment %}
+                            <td class="fin-getal">
+                                {% if not heeft_pot %}
+                                    <span class="fin-dim">—</span>
+                                {% elif r.ontvangt %}
+                                    <span class="fin-pos">+{{ r.verschil_fmt }}</span>
+                                {% else %}
+                                    <span class="fin-neg">−{{ r.verschil_fmt }}</span>
+                                {% endif %}
+                            </td>
+                        {% endif %}
                     </tr>
                 {% endfor %}
             </tbody>
